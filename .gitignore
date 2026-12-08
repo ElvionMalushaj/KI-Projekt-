@@ -8,3 +8,5 @@ venv/
 # Created and updated by the game while playing (learned knowledge).
 data/knowledge_base.json
 data/*.tmp
+# Pictures are downloaded from Wikimedia Commons at runtime (python -m robo_guess.images).
+data/images/

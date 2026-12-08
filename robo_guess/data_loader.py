@@ -38,19 +38,23 @@ class Person:
     features: dict[str, float]
     times_played: int = 0
     learned: bool = False
+    wiki: str | None = None     # Wikipedia article title (for the picture), if not equal to name
 
     def value(self, feature: str) -> float:
         return self.features.get(feature, UNKNOWN)
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "category": self.category, "learned": self.learned,
-                "times_played": self.times_played,
-                "features": {k: round(v, 3) for k, v in self.features.items()}}
+        d = {"name": self.name, "category": self.category, "learned": self.learned,
+             "times_played": self.times_played,
+             "features": {k: round(v, 3) for k, v in self.features.items()}}
+        if self.wiki:
+            d["wiki"] = self.wiki
+        return d
 
     @staticmethod
     def from_dict(d: dict) -> "Person":
         return Person(d["name"], d.get("category", "?"), dict(d["features"]),
-                      d.get("times_played", 0), d.get("learned", False))
+                      d.get("times_played", 0), d.get("learned", False), d.get("wiki"))
 
 
 @dataclass
@@ -98,6 +102,13 @@ def engineer_features(rec: dict) -> dict[str, float]:
     f["born_before_1950"] = float(born < 1950)
     f["born_after_1980"] = float(born > 1980)
     f["born_after_1995"] = float(born > 1995)
+    f["born_bc"] = float(born < 0)
+    f["born_before_1800"] = float(born < 1800)
+    f["born_before_1970"] = float(born < 1970)
+    f["born_after_1990"] = float(born > 1990)
+    f["from_spain_portugal"] = float(country in ("Spain", "Portugal"))
+    f["from_eastern_europe"] = float(country in ("Poland", "Serbia", "Croatia", "Ukraine", "Russia"))
+    f["from_canada"] = float(country == "Canada")
     for region, countries in REGIONS.items():
         f[f"from_{region}"] = float(country in countries)
     if country == "Mexico":
@@ -112,7 +123,9 @@ def engineer_features(rec: dict) -> dict[str, float]:
     # Logical consistency: specialised tags imply their parent tag.
     for child, parent in (("football", "athlete"), ("goalkeeper", "football"), ("basketball", "athlete"), ("tennis", "athlete"),
                           ("motorsport", "athlete"), ("singer", "musician"), ("rapper", "musician"),
-                          ("composer", "musician")):
+                          ("composer", "musician"), ("real_barca", "football"), ("bayern", "football"),
+                          ("us_president", "politician"), ("german_chancellor", "politician"),
+                          ("physicist", "scientist"), ("nobel_peace", "nobel")):
         if f[child] == 1.0:
             f[parent] = 1.0
     return f
@@ -123,7 +136,8 @@ def load_seed(path: Path = config.SEED_FILE) -> KnowledgeBase:
     names = [r["name"] for r in records]
     if len(set(names)) != len(names):
         raise DataError("duplicate names in seed data")
-    people = [Person(r["name"], r["category"], engineer_features(r)) for r in records]
+    people = [Person(r["name"], r["category"], engineer_features(r), wiki=r.get("wiki"))
+              for r in records]
     return KnowledgeBase(people)
 
 
@@ -133,14 +147,29 @@ def load_knowledge(path: Path = config.KNOWLEDGE_FILE, seed: Path = config.SEED_
         data = json.loads(path.read_text(encoding="utf-8"))
         kb = KnowledgeBase([Person.from_dict(p) for p in data["people"]],
                            data.get("games_played", 0), data.get("games_won", 0))
-        # Features added in a newer version start as "unknown".
-        for person in kb.people:
-            for feat in FEATURES:
-                person.features.setdefault(feat, UNKNOWN)
+        _migrate(kb, load_seed(seed))
         return kb
     kb = load_seed(seed)
     save_knowledge(kb, path)
     return kb
+
+
+def _migrate(kb: KnowledgeBase, seed_kb: KnowledgeBase) -> None:
+    """Bring a knowledge base from an older version up to date.
+
+    Features added in a newer version are taken from the seed data (people the
+    robot learned itself get "unknown"). New seed people are added as well.
+    """
+    for person in kb.people:
+        original = seed_kb.find(person.name)
+        if original is not None and not person.wiki:
+            person.wiki = original.wiki
+        for feat in FEATURES:
+            if feat not in person.features:
+                person.features[feat] = original.value(feat) if original else UNKNOWN
+    for original in seed_kb.people:
+        if kb.find(original.name) is None:
+            kb.people.append(original)
 
 
 def save_knowledge(kb: KnowledgeBase, path: Path = config.KNOWLEDGE_FILE) -> None:

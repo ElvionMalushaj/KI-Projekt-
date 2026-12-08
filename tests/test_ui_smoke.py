@@ -26,7 +26,7 @@ def test_all_moods_render():
 
 def test_play_one_game(monkeypatch):
     monkeypatch.setattr(ui, "record_win", lambda *a, **k: None)
-    app = ui.App(kb=load_seed())
+    app = ui.App(kb=load_seed(), download_pictures=False)
     random.seed(0)
     app.scene.on_button("play")
     app.scene.on_button("ready")

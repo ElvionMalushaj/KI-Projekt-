@@ -29,14 +29,17 @@ def play(kb: KnowledgeBase, target: Person, rng: random.Random, noise: float = 0
     """Play one game. Returns (won, questions_asked, guesses)."""
     session = GameSession(kb, rng=random.Random(rng.random()))
     while not session.gave_up():
-        if session.should_guess():
-            guess, _ = session.best_guess()
+        candidate = session.guess_candidate()
+        if candidate is not None:
+            guess, _ = candidate
             if guess is target:
                 session.accept()
                 return True, session.questions_asked, session.guesses_made
             session.reject(guess)
             continue
         feature = session.next_question()
+        if feature is None:
+            break
         session.answer(feature, simulated_answer(target, feature, rng, noise))
     return False, session.questions_asked, session.guesses_made
 
@@ -62,6 +65,34 @@ def evaluate(kb: KnowledgeBase, noise: float = 0.0, seed: int = 42) -> dict:
             "failed": failed}
 
 
+def evaluate_unknown(kb: KnowledgeBase, seed: int = 42) -> dict:
+    """Leave-one-out: the player thinks of a person the robot does NOT know.
+
+    A good robot should not guess people that contradict the player's answers
+    and should give up quickly so it can learn the new person.
+    """
+    rng = random.Random(seed)
+    wrong_guesses, contradicting, questions = 0, 0, 0
+    for target in list(kb.people):
+        others = KnowledgeBase([p for p in kb.people if p is not target])
+        session = GameSession(others, rng=random.Random(rng.random()))
+        while not session.gave_up():
+            candidate = session.guess_candidate()
+            if candidate is not None:
+                wrong_guesses += 1
+                contradicting += session.contradictions(candidate[0]) > 0
+                session.reject(candidate[0])
+                continue
+            feature = session.next_question()
+            if feature is None:
+                break
+            session.answer(feature, simulated_answer(target, feature, rng, 0.0))
+        questions += session.questions_asked
+    n = len(kb.people)
+    return {"avg_wrong_guesses": wrong_guesses / n, "avg_questions": questions / n,
+            "contradicting_guess_rate": contradicting / max(1, wrong_guesses)}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--noise", type=float, default=0.0, help="share of wrong answers (0..1)")
@@ -78,6 +109,11 @@ def main() -> None:
         print(f"  {cat:<20} {acc:.0%}")
     if report["failed"]:
         print("Not guessed:", ", ".join(report["failed"]))
+    unknown = evaluate_unknown(load_seed(), args.seed)
+    print("Unknown person (leave-one-out, honest player):")
+    print(f"  Avg. wrong guesses before giving up : {unknown['avg_wrong_guesses']:.2f}")
+    print(f"  Avg. questions before giving up     : {unknown['avg_questions']:.1f}")
+    print(f"  Guesses contradicting an answer     : {unknown['contradicting_guess_rate']:.0%}")
 
 
 if __name__ == "__main__":

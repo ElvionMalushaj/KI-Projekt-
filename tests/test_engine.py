@@ -2,14 +2,16 @@ import random
 
 from robo_guess.data_loader import load_seed
 from robo_guess.engine import Answer, GameSession, entropy, likelihood
-from robo_guess.evaluate import evaluate
+from robo_guess.evaluate import evaluate, evaluate_unknown
+from robo_guess.questions import QUESTIONS, TOP_CATEGORIES
 from robo_guess.learning import learn_person, record_win
 
 
 def answer_as(session, person, steps=40):
     for _ in range(steps):
-        if session.should_guess():
-            return session.best_guess()[0]
+        candidate = session.guess_candidate()
+        if candidate:
+            return candidate[0]
         f = session.next_question()
         session.answer(f, Answer.YES if person.value(f) > 0.5 else Answer.NO)
     return session.best_guess()[0]
@@ -87,3 +89,40 @@ def test_record_win_updates_stats():
     session.answer("male", Answer.YES)
     record_win(kb, session, kb.people[0], save=False)
     assert kb.games_won == 1 and kb.games_played == 1
+
+
+def test_sub_question_needs_parent():
+    session = GameSession(load_seed(), rng=random.Random(3))
+    assert session.question_score("goalkeeper") == 0.0      # football not confirmed yet
+    session.answer("athlete", Answer.NO)
+    assert session.question_score("football") == 0.0        # not an athlete -> no sport questions
+
+
+def test_confirmed_category_focuses_questions():
+    session = GameSession(load_seed(), rng=random.Random(4))
+    session.answer("athlete", Answer.YES)
+    for _ in range(4):
+        f = session.next_question()
+        assert f not in TOP_CATEGORIES, f"asked about another category: {f}"
+        session.answer(f, Answer.NO if f != "male" else Answer.YES)
+
+
+def test_no_contradicting_guess_after_wrong_guess():
+    """Bug report: after a wrong guess Byte guessed people that contradict earlier answers."""
+    kb = load_seed()
+    mueller, neuer = kb.find("Thomas Müller"), kb.find("Manuel Neuer")
+    session = GameSession(kb, rng=random.Random(5))
+    for f in ("male", "alive", "athlete", "football", "from_germany", "world_cup_winner", "bayern"):
+        session.answer(f, Answer.YES)
+    session.answer("goalkeeper", Answer.NO)
+    assert session.guess_candidate()[0] is mueller
+    session.reject(mueller)
+    assert session.contradictions(neuer) == 1
+    candidate = session.guess_candidate()
+    assert candidate is None or candidate[0] is not neuer
+    assert len(session.answers) == 8                       # nothing was forgotten
+
+
+def test_unknown_person_few_wrong_guesses():
+    report = evaluate_unknown(load_seed())
+    assert report["avg_wrong_guesses"] < 1.5
