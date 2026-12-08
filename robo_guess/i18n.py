@@ -1,0 +1,52 @@
+"""User-interface texts in English and German."""
+
+TEXTS = {
+    "title": {"en": "ROBO GUESS", "de": "ROBO GUESS"},
+    "subtitle": {"en": "Can Byte read your mind?", "de": "Kann Byte deine Gedanken lesen?"},
+    "menu_hello": {"en": "Hi, I'm Byte! Think of a famous real person and I will find out who it is.",
+                   "de": "Hi, ich bin Byte! Denk an eine berühmte, echte Person und ich finde heraus, wer es ist."},
+    "play": {"en": "Play", "de": "Spielen"},
+    "language": {"en": "Deutsch", "de": "English"},
+    "quit": {"en": "Quit", "de": "Beenden"},
+    "stats": {"en": "I know {people} people  ·  {won} of {played} games won",
+              "de": "Ich kenne {people} Personen  ·  {won} von {played} Spielen gewonnen"},
+    "think": {"en": "Think of a famous person - real, not fictional. Ready? I'll ask you some yes/no questions.",
+              "de": "Denk an eine berühmte Person - echt, nicht ausgedacht. Bereit? Ich stelle dir Ja/Nein-Fragen."},
+    "ready": {"en": "I'm ready!", "de": "Ich bin bereit!"},
+    "question_n": {"en": "Question {n}", "de": "Frage {n}"},
+    "confidence": {"en": "Confidence", "de": "Sicherheit"},
+    "yes": {"en": "Yes", "de": "Ja"},
+    "probably": {"en": "Probably", "de": "Wahrscheinlich"},
+    "dont_know": {"en": "Don't know", "de": "Weiß nicht"},
+    "probably_not": {"en": "Probably not", "de": "Eher nicht"},
+    "no": {"en": "No", "de": "Nein"},
+    "undo": {"en": "Undo", "de": "Zurück"},
+    "menu": {"en": "Menu", "de": "Menü"},
+    "guess_intro": {"en": "I think it is ...", "de": "Ich glaube, es ist ..."},
+    "guess_question": {"en": "Am I right?", "de": "Habe ich recht?"},
+    "right": {"en": "Yes, correct!", "de": "Ja, richtig!"},
+    "wrong": {"en": "No, wrong", "de": "Nein, falsch"},
+    "won": {"en": "Yeah! I read your mind in {n} questions!",
+            "de": "Juhu! Ich habe deine Gedanken in {n} Fragen gelesen!"},
+    "play_again": {"en": "Play again", "de": "Nochmal spielen"},
+    "wrong_continue": {"en": "Hmm, not {name}? Let me ask a few more questions ...",
+                       "de": "Hmm, nicht {name}? Dann frage ich noch etwas weiter ..."},
+    "continue": {"en": "Continue", "de": "Weiter"},
+    "give_up": {"en": "You beat me! Who were you thinking of? Teach me so I get smarter.",
+                "de": "Du hast mich besiegt! An wen hast du gedacht? Bring es mir bei, damit ich schlauer werde."},
+    "name_placeholder": {"en": "Type the name ...", "de": "Name eingeben ..."},
+    "teach": {"en": "Teach Byte", "de": "Byte beibringen"},
+    "skip": {"en": "Skip", "de": "Überspringen"},
+    "learned_new": {"en": "Thank you! I learned {name}. Now I know {people} people.",
+                    "de": "Danke! Ich habe {name} gelernt. Jetzt kenne ich {people} Personen."},
+    "learned_known": {"en": "Oh, {name}! I knew this person, but my memory was wrong. I corrected it.",
+                      "de": "Oh, {name}! Die Person kannte ich, aber mein Wissen war falsch. Ich habe es korrigiert."},
+    "top_guesses": {"en": "My best guesses were:", "de": "Meine besten Tipps waren:"},
+    "hint_keys": {"en": "Keys: 1-5 to answer · Backspace = undo",
+                  "de": "Tasten: 1-5 zum Antworten · Rücktaste = zurück"},
+}
+
+
+def t(key: str, lang: str, **kwargs) -> str:
+    text = TEXTS[key].get(lang) or TEXTS[key]["en"]
+    return text.format(**kwargs) if kwargs else text

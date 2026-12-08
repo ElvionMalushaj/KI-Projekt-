@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.idea/
+.DS_Store
+# Created and updated by the game while playing (learned knowledge).
+data/knowledge_base.json
+data/*.tmp
