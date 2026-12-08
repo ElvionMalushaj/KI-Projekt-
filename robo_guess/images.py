@@ -17,6 +17,7 @@ import re
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -25,7 +26,7 @@ from . import config
 
 IMAGE_DIR = config.DATA_DIR / "images"
 CREDITS_FILE = IMAGE_DIR / "credits.json"
-USER_AGENT = "RoboGuess/1.1 (educational quiz game; python-urllib)"
+USER_AGENT = "RoboGuess/1.2 (school project quiz game; https://github.com/ElvionMalushaj/KI-Projekt-)"
 FREE_LICENSES = re.compile(r"^(public domain|pd|cc0|cc[ -]by)", re.IGNORECASE)
 THUMB_WIDTH = 330          # a standard Wikimedia thumbnail size
 
@@ -67,10 +68,30 @@ def _ssl_context() -> ssl.SSLContext:
         return ssl.create_default_context()
 
 
+PAUSE = 1.0          # seconds between two people (Wikimedia limits fast clients)
+MAX_RETRIES = 4
+
+
+class RateLimited(Exception):
+    """Wikimedia keeps answering "429 Too Many Requests"."""
+
+
 def _get(url: str, timeout: float = 10) -> bytes:
+    """HTTP GET that waits and retries when the server says "too many requests"."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
-        return resp.read()
+    delay = 5.0
+    for _ in range(MAX_RETRIES):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as err:
+            if err.code not in (429, 503):
+                raise
+            retry_after = err.headers.get("Retry-After", "")
+            wait = float(retry_after) if retry_after.isdigit() else delay
+            time.sleep(min(wait, 120))
+            delay *= 2
+    raise RateLimited(url)
 
 
 def _api(host: str, **params) -> dict:
@@ -129,13 +150,17 @@ def download_missing(people, on_done=None, verbose: bool = False) -> None:
             continue
         try:
             ok = download(person.name, person.wiki)
+        except RateLimited:
+            if verbose:
+                print("Wikimedia asks us to slow down - try again later; missing pictures are loaded then.")
+            return
         except Exception as exc:  # offline, timeout, SSL problem ...
             ok = False
             if verbose:
                 print(f"  ! {person.name}: {exc}")
         if verbose:
             print(f"{'✓' if ok else '-'} {person.name}")
-        time.sleep(0.2)          # be polite to the Wikimedia servers
+        time.sleep(PAUSE)        # be polite to the Wikimedia servers
         if ok and on_done:
             on_done(person.name)
 

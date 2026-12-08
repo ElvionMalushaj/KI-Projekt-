@@ -34,3 +34,28 @@ def test_non_free_or_missing_is_rejected(monkeypatch, tmp_path):
     assert images.find_image("X") is None
     monkeypatch.setattr(images, "_api", fake_api("CC0", missing=True))
     assert images.find_image("X") is None
+
+
+def test_429_is_retried(monkeypatch):
+    import io
+    import urllib.error
+
+    calls = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(req, timeout, context):
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {"Retry-After": "0"}, None)
+        return Resp(b"ok")
+
+    monkeypatch.setattr(images.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(images.time, "sleep", lambda s: None)
+    assert images._get("https://example.org/x") == b"ok"
+    assert len(calls) == 3
