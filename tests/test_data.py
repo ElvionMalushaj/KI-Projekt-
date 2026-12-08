@@ -46,3 +46,17 @@ def test_knowledge_roundtrip(tmp_path):
     again = load_knowledge(path)
     assert again.games_played == 7
     assert len(again.people) == len(kb.people)
+
+
+def test_old_knowledge_base_gets_new_features_from_seed(tmp_path):
+    import json
+    path = tmp_path / "kb.json"
+    kb = load_knowledge(path)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for p in data["people"]:
+        p["features"].pop("goalkeeper")                   # simulate an older version
+    data["people"].append({"name": "Learned Guy", "category": "Learned", "features": {"male": 1.0}})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    again = load_knowledge(path)
+    assert again.find("Manuel Neuer").features["goalkeeper"] == 1.0
+    assert again.find("Learned Guy").features["goalkeeper"] == 0.5

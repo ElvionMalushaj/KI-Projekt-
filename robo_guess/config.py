@@ -13,6 +13,12 @@ KNOWLEDGE_FILE = DATA_DIR / "knowledge_base.json"
 # --- AI tuning ------------------------------------------------------------
 # Confidence the robot needs before it dares to guess.
 GUESS_THRESHOLD = 0.80
+# A person that contradicts one clear answer is only guessed above this confidence ...
+SLIP_GUESS_THRESHOLD = 0.90
+# ... or, when the robot has run out of questions, above this one.
+SLIP_FORCED_THRESHOLD = 0.5
+# Expected share of slips (wrong answers) per question.
+SLIP_RATE = 0.10
 # The robot always guesses after this many questions.
 MAX_QUESTIONS = 25
 # Number of wrong guesses before the robot gives up and asks to learn.

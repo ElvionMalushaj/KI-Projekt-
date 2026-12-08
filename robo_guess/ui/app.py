@@ -11,9 +11,11 @@ from .. import config
 from ..data_loader import KnowledgeBase, load_knowledge, save_knowledge
 from ..engine import Answer, GameSession
 from ..i18n import t
+from .. import images
 from ..learning import learn_person, record_win
 from ..questions import QUESTIONS
 from . import theme
+from .avatars import AvatarCache
 from .mascot import Robot
 from .widgets import Background, Button, ProgressBar, SpeechBubble, TextInput, draw_text, wrap_text
 
@@ -166,8 +168,8 @@ class QuestionScene(Scene):
             self.app.switch(GuessScene(self.app))
             return
         self.feature = self.session.next_question()
-        if self.feature is None:
-            self.app.switch(GuessScene(self.app))
+        if self.feature is None or self.session.gave_up():
+            self.app.switch(LearnScene(self.app))
             return
         self.show_question()
 
@@ -220,13 +222,13 @@ class GuessScene(Scene):
 
     def enter(self):
         super().enter()
-        self.person, self.prob = self.app.session.best_guess()
+        self.person, self.prob = self.app.session.guess_candidate() or self.app.session.best_guess()
         self.app.robot.confidence = self.prob
         self.app.bubble.say(f"{t('guess_intro', self.lang)} {self.person.name}!", 34)
         self.buttons = [
-            self.big_button(470, "right", t("right", self.lang), theme.ANSWER_COLORS["yes"], pygame.K_1,
+            self.big_button(485, "right", t("right", self.lang), theme.ANSWER_COLORS["yes"], pygame.K_1,
                             w=RIGHT_W // 2 - 10),
-            self.big_button(470, "wrong", t("wrong", self.lang), theme.ANSWER_COLORS["no"], pygame.K_5,
+            self.big_button(485, "wrong", t("wrong", self.lang), theme.ANSWER_COLORS["no"], pygame.K_5,
                             x=RIGHT_X + RIGHT_W // 2 + 10, w=RIGHT_W // 2 - 10),
         ]
 
@@ -245,15 +247,27 @@ class GuessScene(Scene):
 
     def draw(self, surface):
         super().draw(surface)
-        card = pygame.Rect(RIGHT_X, 320, RIGHT_W, 120)
+        card = pygame.Rect(RIGHT_X, 310, RIGHT_W, 140)
         pygame.draw.rect(surface, (255, 255, 255), card, border_radius=22)
         pygame.draw.rect(surface, theme.GOLD, card, 4, border_radius=22)
-        draw_text(surface, self.person.name, theme.font(36, bold=True), theme.PANEL_TEXT,
-                  center=(card.centerx, card.y + 42))
-        info = f"{self.person.category}  ·  {t('confidence', self.lang)} {self.prob:.0%}"
-        draw_text(surface, info, theme.font(20), (110, 100, 150), center=(card.centerx, card.y + 88))
+        size = 112
+        center = (card.x + 18 + size // 2, card.centery)
+        surface.blit(self.app.avatars.get(self.person.name, self.person.category, size),
+                     (center[0] - size // 2, center[1] - size // 2))
+        AvatarCache.ring(surface, center, size)
+        text_x = card.x + size + 36
+        lines = wrap_text(self.person.name, theme.font(32, bold=True), card.right - text_x - 16)
+        y = card.centery - 18 - (len(lines) - 1) * 17
+        for line in lines:
+            draw_text(surface, line, theme.font(32, bold=True), theme.PANEL_TEXT, topleft=(text_x, y - 18))
+            y += 34
+        info = f"{self.person.category}  ·  {self.prob:.0%}"
+        draw_text(surface, info, theme.font(20), (110, 100, 150), topleft=(text_x, y - 6))
+        credit = self.app.avatars.credit(self.person.name)
+        if credit:
+            draw_text(surface, credit, theme.font(13), theme.TEXT_DIM, center=(card.centerx, card.bottom + 14))
         draw_text(surface, t("guess_question", self.lang), theme.font(24, bold=True), theme.TEXT,
-                  center=(card.centerx, 570))
+                  center=(card.centerx, 585))
 
 
 class WrongScene(Scene):
@@ -303,7 +317,7 @@ class LearnScene(Scene):
         ]
         session = self.app.session
         session.forget_rejections()       # show the real top candidates
-        self.top = [p.name for p, _ in session.ranking(3)]
+        self.top = [p for p, _ in session.ranking(3)]
         pygame.key.start_text_input()
 
     def exit(self):
@@ -321,6 +335,7 @@ class LearnScene(Scene):
             if not name:
                 return
             person, is_new = learn_person(self.app.kb, self.app.session, name)
+            images.download_in_background([person], on_done=self.app.avatars.refresh)
             self.app.switch(LearnedScene(self.app, person.name, is_new))
         else:
             self.app.kb.games_played += 1
@@ -337,9 +352,10 @@ class LearnScene(Scene):
         if self.top:
             draw_text(surface, t("top_guesses", self.lang), theme.font(20, bold=True), theme.TEXT_DIM,
                       topleft=(RIGHT_X, 510))
-            for i, name in enumerate(self.top):
-                draw_text(surface, f"{i + 1}. {name}", theme.font(20), theme.TEXT,
-                          topleft=(RIGHT_X + 10, 540 + i * 28))
+            for i, person in enumerate(self.top):
+                y = 542 + i * 40
+                surface.blit(self.app.avatars.get(person.name, person.category, 34), (RIGHT_X + 6, y))
+                draw_text(surface, person.name, theme.font(20), theme.TEXT, topleft=(RIGHT_X + 52, y + 6))
 
 
 class LearnedScene(Scene):
@@ -363,7 +379,7 @@ class LearnedScene(Scene):
 
 
 class App:
-    def __init__(self, kb: KnowledgeBase | None = None):
+    def __init__(self, kb: KnowledgeBase | None = None, download_pictures: bool = True):
         pygame.init()
         self.screen = pygame.display.set_mode((theme.WIDTH, theme.HEIGHT))
         pygame.display.set_caption("RoboGuess - Can Byte read your mind?")
@@ -377,6 +393,9 @@ class App:
         self.confetti: list[list] = []
         self.fade = 0.0
         self.running = True
+        self.avatars = AvatarCache()
+        if download_pictures:
+            images.download_in_background(self.kb.people, on_done=self.avatars.refresh)
         self._set_icon()
         self.scene: Scene = MenuScene(self)
         self.scene.enter()
