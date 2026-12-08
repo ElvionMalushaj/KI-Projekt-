@@ -44,8 +44,9 @@ python main.py
 
 On the first start the game downloads the portraits in the background (internet
 needed, takes about a minute). You can also download them in advance with
-`python -m robo_guess.images`. If macOS shows an SSL certificate error, run
-*Install Certificates.command* in your Python folder or `pip install certifi`.
+`python -m robo_guess.images`. The SSL certificates for the download come from
+the `certifi` package in `requirements.txt`, so it also works with the python.org
+Python on macOS.
 
 **PyCharm (macOS):** open the folder, set a Python 3 interpreter
 (*Settings → Project → Python Interpreter → Add → Virtualenv*), install the
