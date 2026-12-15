@@ -26,7 +26,7 @@ from . import config
 
 IMAGE_DIR = config.DATA_DIR / "images"
 CREDITS_FILE = IMAGE_DIR / "credits.json"
-USER_AGENT = "RoboGuess/1.2 (school project quiz game; https://github.com/ElvionMalushaj/KI-Projekt-)"
+USER_AGENT = "RoboGuess/1.2 (school project quiz game; https://github.com/ElvionMalushaj/roboguess)"
 FREE_LICENSES = re.compile(r"^(public domain|pd|cc0|cc[ -]by)", re.IGNORECASE)
 THUMB_WIDTH = 330          # a standard Wikimedia thumbnail size
 
