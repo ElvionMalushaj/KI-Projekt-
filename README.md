@@ -34,8 +34,8 @@ Byte's moods (idle, talking, thinking, happy, sad, surprised, confident):
 Requires **Python 3.10+**.
 
 ```bash
-git clone https://github.com/ElvionMalushaj/KI-Projekt-.git
-cd KI-Projekt-
+git clone https://github.com/ElvionMalushaj/roboguess.git
+cd roboguess
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
